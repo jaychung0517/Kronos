@@ -1,0 +1,82 @@
+[
+  {
+    "id": 46076023451,
+    "created_at": "2026-11-27T22:20:21Z",
+    "updated_at": "2026-11-27T22:22:20Z",
+    "sha": "ce1ce25801ecc184adbf7f99e713c05f6e2d5656",
+    "artifact": 15234304610,
+    "name": "kronos-us-close-results",
+    "digest": "sha256:9f9973c4b1028cfb53874827246fd531cea1dd4dfad7db9ab533c4288aef443e",
+    "uploaded": "2026-11-27T22:22:18Z"
+  },
+  {
+    "id": 45974285107,
+    "created_at": "2026-11-27T09:30:30Z",
+    "updated_at": "2026-11-27T09:32:37Z",
+    "sha": "ce1ce25801ecc184adbf7f99e713c05f6e2d5656",
+    "artifact": 15186472034,
+    "name": "kronos-taiwan-v3-results",
+    "digest": "sha256:c0cf07d8c7fe2a16a5cb20a51d5e436bd9227789b8fae48cc7a2ecd1f93a2bfe",
+    "uploaded": "2026-11-27T09:32:33Z"
+  },
+  {
+    "id": 45904138083,
+    "created_at": "2026-11-26T22:20:22Z",
+    "updated_at": "2026-11-26T22:21:35Z",
+    "sha": "ce1ce25801ecc184adbf7f99e713c05f6e2d5656",
+    "artifact": 15156877777,
+    "name": "kronos-us-close-results",
+    "digest": "sha256:3e063b85dd2284b28d857033e6f4f4583e791f4336a042e808ee5b824efa34df",
+    "uploaded": "2026-11-26T22:21:32Z"
+  },
+  {
+    "id": 45792611570,
+    "created_at": "2026-11-26T09:30:34Z",
+    "updated_at": "2026-11-26T09:32:51Z",
+    "sha": "ce1ce25801ecc184adbf7f99e713c05f6e2d5656",
+    "artifact": 15103801312,
+    "name": "kronos-taiwan-v3-results",
+    "digest": "sha256:23402345a328fcd295fbe42c1ed4520ad661214a99d314d290dff3b4b691542d",
+    "uploaded": "2026-11-26T09:32:48Z"
+  },
+  {
+    "id": 45712362546,
+    "created_at": "2026-11-25T22:20:22Z",
+    "updated_at": "2026-11-25T22:22:35Z",
+    "sha": "ce1ce25801ecc184adbf7f99e713c05f6e2d5656",
+    "artifact": 15067648539,
+    "name": "kronos-us-close-results",
+    "digest": "sha256:29d74ae6ad676e3be0b29daf709376a53fec407587c8b617230e640451a634aa",
+    "uploaded": "2026-11-25T22:22:31Z"
+  },
+  {
+    "id": 45586057555,
+    "created_at": "2026-11-25T09:30:31Z",
+    "updated_at": "2026-11-25T09:32:48Z",
+    "sha": "ce1ce25801ecc184adbf7f99e713c05f6e2d5656",
+    "artifact": 15008647380,
+    "name": "kronos-taiwan-v3-results",
+    "digest": "sha256:413c6cfa1b0aac6aa82e5968146b43718db14d83856b4e798f2aa57605fbfae7",
+    "uploaded": "2026-11-25T09:32:45Z"
+  },
+  {
+    "id": 45499982097,
+    "created_at": "2026-11-24T22:20:22Z",
+    "updated_at": "2026-11-24T22:22:42Z",
+    "sha": "ce1ce25801ecc184adbf7f99e713c05f6e2d5656",
+    "artifact": 14969492964,
+    "name": "kronos-us-close-results",
+    "digest": "sha256:86b1817fb10279b863c00769e827efea785c68a68b0252656eb7c96a74660574",
+    "uploaded": "2026-11-24T22:22:39Z"
+  },
+  {
+    "id": 45365850961,
+    "created_at": "2026-11-24T09:30:32Z",
+    "updated_at": "2026-11-24T09:33:02Z",
+    "sha": "ce1ce25801ecc184adbf7f99e713c05f6e2d5656",
+    "artifact": 14906019325,
+    "name": "kronos-taiwan-v3-results",
+    "digest": "sha256:5d3a6391369606589b8e4ac9e2f269d1e860c15ee2c7deb4760c19d2543d9790",
+    "uploaded": "2026-11-24T09:32:58Z"
+  }
+]
