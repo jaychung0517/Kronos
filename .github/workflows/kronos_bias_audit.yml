@@ -4,21 +4,65 @@ on:
     branches: [research/kronos-bias-audit]
     paths:
       - scripts/prepare_bias_calendar.py
+      - scripts/kronos_bias_forward.py
+      - scripts/kronos_bias_panel.py
       - data/trading_calendar.csv
       - research/bias_audit/*.json
       - research/bias_audit/*.csv
+      - research/bias_audit/*.gz
+      - research/bias_audit/panel_request.txt
       - tests/test_bias_calendar.py
-      - scripts/kronos_bias_audit.py
       - .github/workflows/kronos_bias_audit.yml
   workflow_dispatch:
+    inputs:
+      market:
+        type: choice
+        description: 只重跑指定市場
+        options: [all, Taiwan, US, TAIEX, TX, NASDAQ, SOX]
+        default: all
 permissions:
   contents: read
-  actions: read
 jobs:
-  audit:
+  validate:
     if: github.ref == 'refs/heads/research/kronos-bias-audit'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 5
+    outputs:
+      markets: ${{ steps.select.outputs.markets }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 重建及驗證交易日曆
+        run: |
+          python -m py_compile scripts/kronos_bias_forward.py scripts/kronos_bias_panel.py scripts/kronos_bias_audit.py scripts/prepare_bias_calendar.py
+          python -m unittest discover -s tests -p 'test_bias_calendar.py' -v
+          python -m scripts.prepare_bias_calendar
+          git diff --exit-code -- data/trading_calendar.csv
+      - id: select
+        env:
+          MARKET: ${{ inputs.market }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          markets = ["TAIEX", "TX", "NASDAQ", "SOX"]
+          selected = os.environ["MARKET"] or Path("research/bias_audit/panel_request.txt").read_text().strip()
+          groups = {"all": markets, "Taiwan": ["TAIEX", "TX"], "US": ["NASDAQ", "SOX"]}
+          group = [selected] if selected in markets else groups[selected]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("markets=" + json.dumps(group), file=out)
+          PY
+  panel:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        market: ${{ fromJSON(needs.validate.outputs.markets) }}
     env:
       STRICT_TRADING_CALENDAR: "1"
       OMP_NUM_THREADS: '2'
@@ -28,21 +72,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Rebuild and validate official Taiwan calendar
-        run: |
-          python -m py_compile scripts/kronos_bias_audit.py scripts/prepare_bias_calendar.py
-          python -m unittest discover -s tests -p 'test_bias_calendar.py' -v
-          python -m scripts.prepare_bias_calendar
-          git diff --exit-code -- data/trading_calendar.csv
       - run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
-          pip install yfinance pandas_market_calendars matplotlib requests beautifulsoup4
+          pip install yfinance pandas_market_calendars requests
       - run: python -m unittest discover -s tests -p 'test_taiwan_experiments.py' -v
-      - run: python -m scripts.kronos_bias_audit
+      - name: 執行指定市場研究
+        run: |
+          if [ -f research/bias_audit/forward_request.json ]; then
+            python -m scripts.kronos_bias_forward "$MARKET"
+          else
+            python -m scripts.kronos_bias_panel "$MARKET"
+          fi
+        env:
+          MARKET: ${{ matrix.market }}
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: kronos-bias-audit-${{ github.run_id }}
-          path: bias_audit_outputs/
+          name: bias-panel-${{ matrix.market }}-${{ github.run_id }}
+          path: bias_audit_outputs/panel/
           retention-days: 90

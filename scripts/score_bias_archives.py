@@ -18,10 +18,19 @@ def csv_file(archive, name):
     return pd.read_csv(io.BytesIO(archive.read(name)))
 
 
-def main(archives):
-    sources = json.loads((LIVE / "sources.json").read_text())
+def main(archives, ledger, start, cutoff, twse_closes):
+    if start > cutoff or cutoff > pd.Timestamp("2026-12-08"):
+        raise ValueError("invalid range for the December 9 08:00 Taipei deadline")
+    live = ledger.parent
+    sources = json.loads(ledger.read_text())
     prices, records = {}, []
+    verified_tx = {}
+    if len({s["id"] for s in sources}) != len(sources):
+        raise ValueError("repeated source run")
+    start_iso, cutoff_iso = start.date().isoformat(), cutoff.date().isoformat()
     for source in sources:
+        if pd.Timestamp(source["uploaded"]) > pd.Timestamp("2026-12-09 00:00:00Z"):
+            raise ValueError("artifact published after the research deadline")
         path = archives / f"{source['artifact']}.zip"
         if "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest() != source["digest"]:
             raise ValueError(f"archive mismatch {path}")
@@ -40,7 +49,17 @@ def main(archives):
             required = {"NASDAQ", "SOX"} if us else {"TAIEX", "TX"}
             if set(summary.market) != required or not summary.valid_seeds.eq(3).all():
                 raise ValueError("unexpected market or invalid seeds")
+            if not us:
+                contracts = csv_file(zip_file, "tx_contract_bars.csv")
+                origin_date = summary.origin.unique().item()
+                same_day = contracts[contracts.date.eq(origin_date)].sort_values("contract_date")
+                front = same_day.iloc[0]
+                if str(front.contract_date) != "202612" or not front.has_night:
+                    raise ValueError("expected December front contract including night session")
+                verified_tx[origin_date] = float(front.close)
             for row in summary.itertuples():
+                if (row.market, row.origin) in prices:
+                    raise ValueError("duplicate market/origin in source runs")
                 prices[row.market, row.origin] = row.close
             paths["upload"] = source["uploaded"]
             paths["run"] = source["id"]
@@ -57,19 +76,17 @@ def main(archives):
     # Both Taiwan and US dates span only this short evaluation window.
     cal = pd.read_csv("data/trading_calendar.csv", parse_dates=["date"])
     tw = pd.DatetimeIndex(cal.loc[cal.is_open.eq(1), "date"])
-    us = pd.bdate_range("2026-11-24", "2026-12-09").difference(pd.to_datetime(["2026-11-26"]))
-    tw_closes = pd.read_csv(DATA / "twse_november_actuals.csv").set_index("date").close
-    contracts = pd.read_csv(DATA / "tx_contract_bars.csv.gz", dtype={"contract_date": str})
-    front = contracts[contracts.contract_date == "202612"].set_index("date").close
+    us = pd.bdate_range("2026-11-24", "2026-12-15").difference(pd.to_datetime(["2026-11-26"]))
+    tw_closes = pd.read_csv(twse_closes).set_index("date").close
     for (market, day), price in list(prices.items()):
         if market in ("TAIEX", "TX"):
-            verified = (tw_closes if market == "TAIEX" else front).loc[day]
+            verified = tw_closes.loc[day] if market == "TAIEX" else verified_tx[day]
             if abs(price - verified) > .011:
                 raise ValueError("Taiwan settlement or price mismatch")
             prices[market, day] = verified
     data = []
     for row in table.itertuples():
-        if row.horizon not in (1, 3, 5):
+        if row.horizon not in (1, 3, 5) or not start_iso <= row.origin <= cutoff_iso:
             continue
         usa = row.market in ("NASDAQ", "SOX")
         sessions = us if usa else tw
@@ -81,14 +98,17 @@ def main(archives):
         if posted.date() != origin.date() or posted.date() >= target.date():
             raise ValueError("forecast not sealed on origin date")
         actual = np.nan
-        if target <= CUTOFF:
+        if target <= cutoff:
             actual = (prices[row.market, row.target] / prices[row.market, row.origin] - 1) * 100
         data.append(dict(market=row.market, origin=row.origin, target=row.target, h=row.horizon, run=row.run,
                          published=row.upload, pred=row.pred, actual=actual, valid=row.valid))
     result = pd.DataFrame(data)
-    if len(result) != 42:
-        raise ValueError("incomplete post-November-23 cohort")
-    result.to_csv(LIVE / "paired.csv", index=False)
+    expected = {(market, d.date().isoformat(), h) for market in ("TAIEX", "TX", "NASDAQ", "SOX")
+                for d in (us if market in ("NASDAQ", "SOX") else tw)
+                if start <= d <= cutoff for h in (1, 3, 5)}
+    if set(result[["market", "origin", "h"]].itertuples(index=False, name=None)) != expected:
+        raise ValueError("incomplete vintage cohort")
+    result.to_csv(live / "paired.csv", index=False)
     scored = result.dropna(subset=["actual"]).copy()
     scored["up"] = scored.pred.gt(0)
     scored["hit"] = np.sign(scored.pred) == np.sign(scored.actual)
@@ -99,11 +119,16 @@ def main(archives):
     metrics = scored.groupby(["market", "h"]).agg(n=("hit", "size"), hits=("hit", "sum"),
         predicted_up=("up", "sum"), always_up=("always_up", "sum"), always_down=("always_down", "sum"),
         mae=("mae", "mean"), zero_mae=("zero_mae", "mean"))
-    metrics.to_csv(LIVE / "metrics.csv")
+    metrics.to_csv(live / "metrics.csv")
     print(metrics.to_string(), f"\nscored={len(scored)}, pending={len(result)-len(scored)}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("archives", type=Path)
-    main(parser.parse_args().archives)
+    parser.add_argument("--ledger", type=Path, default=LIVE / "sources.json")
+    parser.add_argument("--start", type=pd.Timestamp, default=pd.Timestamp("2026-11-24"))
+    parser.add_argument("--through", type=pd.Timestamp, default=CUTOFF)
+    parser.add_argument("--twse-closes", type=Path, default=DATA / "twse_november_actuals.csv")
+    args = parser.parse_args()
+    main(args.archives, args.ledger, args.start, args.through, args.twse_closes)

@@ -9,7 +9,7 @@ from pathlib import Path
 DATA = Path("research/bias_audit")
 OUTPUT = Path("data/trading_calendar.csv")
 START = date(2024, 1, 1)
-END = date(2026, 12, 9)
+END = date(2026, 12, 15)  # Five forecast timestamps for the last eligible origin.
 INPUT_END = date(2026, 11, 23)
 ACTUAL_END = date(2026, 11, 27)
 INPUT_HASH = "ffa719612607e0fe5d31cd566f38aa4b0d659fecd9f9ef0d3e3827bc8bb2f2ba"
