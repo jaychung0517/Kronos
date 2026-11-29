@@ -1,15 +1,13 @@
 """Research only: no messaging or orders. Historical reruns are retrospective."""
-import os
 import hashlib
 from pathlib import Path
 import subprocess
 import numpy as np
 import pandas as pd
-import yfinance as yf
 from model import Kronos, KronosTokenizer, KronosPredictor
 from model.kronos import calc_time_stamps
 from scripts import taiwan_forecast as tw
-from scripts.us_close_forecast import future_us_dates
+from scripts.prepare_bias_calendar import DATA, OUTPUT as CALENDAR, build
 OUT=Path("bias_audit_outputs")
 OUT.mkdir(exist_ok=True)
 TW_RUNS=[42593955187,42791282917,42995748322,43192072669,43401886242,43840368536,44056212940,44276566218,44497053576,44711303202,45147659372]
@@ -42,21 +40,20 @@ def controlled_predict(predictor, h, norm, dates):
 
 def main():
     # Round one archives remain immutable in run 45317540936.
+    if CALENDAR.read_text() != build():
+        raise ValueError("official calendar does not match verified sources")
+    outcomes = pd.read_csv(DATA / "twse_november_actuals.csv", parse_dates=["date"]).set_index("date").close
     model=Kronos.from_pretrained("NeoQuasar/Kronos-base")
     tokenizer=KronosTokenizer.from_pretrained("NeoQuasar/Kronos-Tokenizer-base")
     model.eval();tokenizer.eval()
     predictor=KronosPredictor(model,tokenizer,device="cpu",max_context=512)
     rows=[]; diagnostic=[]
     # Round 4: independent Taiwan index replication, fixed retrospective cutoff.
-    for market,symbol in {"TAIEX":"^TWII"}.items():
-        f=yf.download(symbol,start="2024-01-01",end="2026-11-24",auto_adjust=False,progress=False,multi_level_index=False)
-        f.columns=[str(c).lower() for c in f.columns]
-        f=f.sort_index()
-        if f.index.tz is not None: f.index=f.index.tz_localize(None)
-        f.index=f.index.normalize()
-        if f.index.has_duplicates: raise ValueError("duplicate dates")
-        f.to_csv(OUT/f"{market}_input.csv")
-        print("input SHA256",market,hashlib.sha256((OUT/f"{market}_input.csv").read_bytes()).hexdigest())
+    for market in ["TAIEX"]:
+        source = DATA / "TAIEX_input.csv"
+        f = pd.read_csv(source, parse_dates=["Date"]).set_index("Date")
+        (OUT / "TAIEX_input.csv").write_bytes(source.read_bytes())
+        print("input SHA256", market, hashlib.sha256(source.read_bytes()).hexdigest())
         tw.validate_ohlc(f,market)
         origins=f.loc["2026-11-09":"2026-11-23"].index
         if len(origins)<8: raise ValueError("insufficient origins")
@@ -86,7 +83,7 @@ def main():
                     valid=(raw.high>=raw[["open","close","low"]].max(axis=1))&(raw.low<=raw[["open","close","high"]].min(axis=1))
                     for step in [1,3,5]:
                         date=dates[step-1]
-                        actual=(float(f.loc[date,"close"])/ref-1)*100 if date in f.index else np.nan
+                        actual=(float(outcomes.loc[date])/ref-1)*100 if date in outcomes.index else np.nan
                         rows.append(dict(market=market,origin=origin,group=group,seed=seed_i,horizon=step,target=date,pred_pct=(float(raw.close.iloc[step-1])/ref-1)*100,actual_pct=actual,momentum_pct=(ref/float(hist.close.iloc[-step-1])-1)*100,mean_reversion_pct=gap,ohlc_valid=bool(valid.iloc[step-1]),status="ok"))
     r=pd.DataFrame(rows); r.to_csv(OUT/"seed_results.csv",index=False)
     d=pd.DataFrame(diagnostic);d.to_csv(OUT/"mean_gap.csv",index=False)
@@ -108,6 +105,10 @@ def main():
     a["up_recall"]=a.hit.where(a.actual_pct>0)
     a["down_recall"]=a.hit.where(a.actual_pct<0)
     a.groupby(["market","group","horizon"]).agg(n=("hit","size"),momentum_accuracy=("momentum_hit","mean"),mean_reversion_accuracy=("mean_reversion_hit","mean"),accuracy=("hit","mean"),up_fraction=("up","mean"),always_up=("always_up","mean"),always_down=("always_down","mean"),mean_error=("error","mean"),mae=("abs_error","mean"),zero_mae=("zero_mae","mean"),extreme_rate=("extreme","mean"),median_accuracy=("median_hit","mean"),up_recall=("up_recall","mean"),down_recall=("down_recall","mean"),valid_rate=("valid_rate","mean")).to_csv(OUT/"metrics.csv")
+    if len(r) != len(origins) * 4 * 3 * 3 or r.duplicated(["origin", "group", "seed", "horizon"]).any():
+        raise ValueError("incomplete paired model output")
+    if not np.isfinite(r.pred_pct).all() or a.empty:
+        raise ValueError("no valid scored predictions")
     print((OUT/"metrics.csv").read_text())
     print("retrospective Taiwan index only; TX requires as-of contract reconstruction")
 if __name__=="__main__":
